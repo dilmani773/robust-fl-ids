@@ -1,0 +1,45 @@
+# Default settings. Copy this file to make a new experiment.
+
+seed: 42
+
+data:
+  raw_csv: data/raw/5G-NIDD/Combined.csv   # check the real file name in week 1
+  processed_dir: data/processed
+  label_col: "Attack Type"                  # multi class label
+  benign_label: "Benign"
+  # Columns that leak the label or identify a host. Check in week 1.
+  drop_cols:
+    - "Unnamed: 0"
+    - "Label"
+    - "Attack Tool"
+    - "SrcAddr"
+    - "DstAddr"
+    - "Sport"
+    - "Dport"
+    - "StartTime"
+    - "LastTime"
+    - "SrcId"
+    - "Seq"
+  categorical_cols:
+    - "Proto"
+    - "State"
+    - "Cause"
+  log_transform: true       # log1p on non negative numeric columns (flow features are heavy tailed)
+  test_size: 0.20
+  val_size: 0.10            # share of the full dataset
+
+model:
+  hidden_sizes: [128, 64]
+  dropout: 0.1
+
+train:
+  epochs: 20
+  batch_size: 512
+  lr: 0.001
+  weight_decay: 0.0
+
+federated:
+  num_clients: 20
+  partition: dirichlet      # iid or dirichlet
+  dirichlet_alpha: 0.5
+  min_samples_per_client: 50

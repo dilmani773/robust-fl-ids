@@ -1,0 +1,9 @@
+# Install PyTorch (CPU) first, see README.
+numpy>=1.26
+pandas>=2.1
+scikit-learn>=1.4
+pyyaml>=6.0
+matplotlib>=3.8
+pytest>=8.0
+# Flower is added in week 4. Pin the exact version you test with.
+# flwr[simulation]==<version>

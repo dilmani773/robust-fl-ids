@@ -1,0 +1,30 @@
+# Same as default.yaml but points to the fake data. For pipeline tests only.
+
+seed: 42
+
+data:
+  raw_csv: data/raw/synthetic.csv
+  processed_dir: data/processed/synthetic
+  label_col: "Attack Type"
+  benign_label: "Benign"
+  drop_cols: ["Label", "Attack Tool", "SrcAddr", "DstAddr"]
+  categorical_cols: ["Proto", "State"]
+  log_transform: true
+  test_size: 0.20
+  val_size: 0.10
+
+model:
+  hidden_sizes: [64, 32]
+  dropout: 0.1
+
+train:
+  epochs: 5
+  batch_size: 256
+  lr: 0.001
+  weight_decay: 0.0
+
+federated:
+  num_clients: 10
+  partition: dirichlet
+  dirichlet_alpha: 0.5
+  min_samples_per_client: 50
