@@ -1,0 +1,113 @@
+"""Step 3: federated training with FedAvg.
+
+Usage:
+    python scripts/run_federated.py --config configs/default.yaml --partition iid --seeds 0
+    python scripts/run_federated.py --config configs/default.yaml --partition dirichlet --alpha 0.5 --seeds 0
+"""
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from flids.data import describe_partition, partition  # noqa: E402
+from flids.federated import Client, get_vector, run_round, set_vector  # noqa: E402
+from flids.model import build_model  # noqa: E402
+from flids.train import compute_metrics, predict  # noqa: E402
+from flids.utils import load_config, save_json, set_seed  # noqa: E402
+
+
+def run_one(cfg: dict, data: dict, meta: dict, run_seed: int, aggregator: str) -> dict:
+    classes = meta["classes"]
+    benign_idx = classes.index(meta["benign_label"])
+    f = cfg["federated"]
+
+    set_seed(run_seed)
+
+    # Split the training data across clients. The partition depends on the run seed.
+    parts = partition(data["y_train"], cfg, seed=run_seed)
+    table = describe_partition(parts, data["y_train"], classes)
+    print(table.to_string())
+    clients = [
+        Client(k, data["X_train"][idx], data["y_train"][idx], cfg, run_seed)
+        for k, idx in enumerate(parts)
+    ]
+
+    model = build_model(meta["num_features"], len(classes), cfg)
+
+    history = []
+    best_f1, best_vec, best_round = -1.0, None, -1
+    for r in range(1, f["rounds"] + 1):
+        t0 = time.time()
+        run_round(model, clients, aggregator, round_idx=r)
+        val_m = compute_metrics(data["y_val"], predict(model, data["X_val"]), classes, benign_idx)
+        history.append({"round": r, "val_macro_f1": val_m["macro_f1"], "val_accuracy": val_m["accuracy"]})
+        print(f"  round {r:03d} | val macro F1 {val_m['macro_f1']:.4f} | {time.time() - t0:.1f}s")
+        # Model selection uses validation only. The server holds this small set.
+        if val_m["macro_f1"] > best_f1:
+            best_f1, best_vec, best_round = val_m["macro_f1"], get_vector(model), r
+
+    set_vector(model, best_vec)
+    test_m = compute_metrics(data["y_test"], predict(model, data["X_test"]), classes, benign_idx)
+    return {
+        "run_seed": run_seed,
+        "best_round": best_round,
+        "best_val_macro_f1": best_f1,
+        "test": test_m,
+        "history": history,
+        "client_sizes": table["total"].tolist(),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", default="configs/default.yaml")
+    parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
+    parser.add_argument("--partition", choices=["iid", "dirichlet"], default=None)
+    parser.add_argument("--alpha", type=float, default=None, help="Dirichlet alpha")
+    parser.add_argument("--aggregator", default="fedavg")
+    parser.add_argument("--tag", default="", help="Extra text for the result file name")
+    args = parser.parse_args()
+
+    cfg = load_config(args.config)
+    if args.partition:
+        cfg["federated"]["partition"] = args.partition
+    if args.alpha is not None:
+        cfg["federated"]["dirichlet_alpha"] = args.alpha
+
+    proc = Path(cfg["data"]["processed_dir"])
+    data = dict(np.load(proc / f"seed_{cfg['seed']}.npz"))
+    with open(proc / f"seed_{cfg['seed']}_meta.json", encoding="utf-8") as fh:
+        meta = json.load(fh)
+
+    f = cfg["federated"]
+    name = f"{args.aggregator}_{f['partition']}"
+    if f["partition"] == "dirichlet":
+        name += f"_a{f['dirichlet_alpha']}"
+    if args.tag:
+        name += f"_{args.tag}"
+
+    results = []
+    for s in args.seeds:
+        print(f"\n=== {name} | seed {s} ===")
+        results.append(run_one(cfg, data, meta, s, args.aggregator))
+
+    f1s = np.array([r["test"]["macro_f1"] for r in results])
+    summary = {
+        "name": name,
+        "test_macro_f1_mean": float(f1s.mean()),
+        "test_macro_f1_std": float(f1s.std(ddof=1)) if len(f1s) > 1 else 0.0,
+        "runs": results,
+        "config": cfg,
+    }
+    save_json(summary, f"results/runs/{name}.json")
+    print(f"\n{name}: test macro F1 {f1s.mean():.4f} +/- {summary['test_macro_f1_std']:.4f}")
+
+
+if __name__ == "__main__":
+    main()

@@ -56,3 +56,7 @@ federated:
   partition: dirichlet
   dirichlet_alpha: 0.5
   min_samples_per_client: 50
+  rounds: 30
+  local_epochs: 1
+  batch_size: 256
+  lr: 0.001
