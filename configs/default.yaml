@@ -56,7 +56,10 @@ federated:
   partition: dirichlet
   dirichlet_alpha: 0.5
   min_samples_per_client: 50
-  rounds: 30
+  rounds: 50
   local_epochs: 1
   batch_size: 256
   lr: 0.001
+  aggregator_params:
+    krum_f: 4          # attackers Krum assumes (20% of 20 clients)
+    trim_ratio: 0.2    # trimmed mean drops 20% from each end

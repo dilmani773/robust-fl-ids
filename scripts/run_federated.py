@@ -40,11 +40,15 @@ def run_one(cfg: dict, data: dict, meta: dict, run_seed: int, aggregator: str) -
 
     model = build_model(meta["num_features"], len(classes), cfg)
 
+    params = f.get("aggregator_params", {})
+    krum_counts = np.zeros(len(clients), dtype=int)
     history = []
     best_f1, best_vec, best_round = -1.0, None, -1
     for r in range(1, f["rounds"] + 1):
         t0 = time.time()
-        run_round(model, clients, aggregator, round_idx=r)
+        info = run_round(model, clients, aggregator, round_idx=r, params=params)
+        if "krum_selected" in info:
+            krum_counts[info["krum_selected"]] += 1
         val_m = compute_metrics(data["y_val"], predict(model, data["X_val"]), classes, benign_idx)
         history.append({"round": r, "val_macro_f1": val_m["macro_f1"], "val_accuracy": val_m["accuracy"]})
         print(f"  round {r:03d} | val macro F1 {val_m['macro_f1']:.4f} | {time.time() - t0:.1f}s")
@@ -61,6 +65,8 @@ def run_one(cfg: dict, data: dict, meta: dict, run_seed: int, aggregator: str) -
         "test": test_m,
         "history": history,
         "client_sizes": table["total"].tolist(),
+        # How many rounds Krum chose each client. Empty for other rules.
+        "krum_selected_counts": krum_counts.tolist() if aggregator == "krum" else [],
     }
 
 
@@ -70,7 +76,8 @@ def main():
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
     parser.add_argument("--partition", choices=["iid", "dirichlet"], default=None)
     parser.add_argument("--alpha", type=float, default=None, help="Dirichlet alpha")
-    parser.add_argument("--aggregator", default="fedavg")
+    parser.add_argument("--aggregator", default="fedavg",
+                        choices=["fedavg", "krum", "median", "trimmed_mean"])
     parser.add_argument("--tag", default="", help="Extra text for the result file name")
     args = parser.parse_args()
 

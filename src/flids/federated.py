@@ -33,18 +33,69 @@ def set_vector(model: nn.Module, vec: torch.Tensor) -> None:
 
 
 # ---------- Aggregation rules ----------
+# Every rule takes the client models (flat vectors), their sample counts
+# and the aggregator settings. It returns the new global vector and a small
+# info dict (for example, which client Krum picked).
 
-def fedavg(updates: list, weights: list) -> torch.Tensor:
+def fedavg(updates: list, weights: list, params: dict = None):
     """Weighted mean of client models. Weight = number of local samples."""
     w = torch.tensor(weights, dtype=torch.float32)
     w = w / w.sum()
     stacked = torch.stack(updates)          # shape: (num_clients, num_params)
-    return (w[:, None] * stacked).sum(dim=0)
+    return (w[:, None] * stacked).sum(dim=0), {}
+
+
+def krum(updates: list, weights: list, params: dict = None):
+    """Krum (Blanchard et al., 2017).
+
+    Each client gets a score: the sum of squared distances to its n - f - 2
+    nearest other clients. The client with the lowest score is chosen, and its
+    model becomes the new global model. f is the number of attackers we assume.
+    """
+    params = params or {}
+    n = len(updates)
+    f = params.get("krum_f", 2)
+    k = n - f - 2
+    if k < 1:
+        raise ValueError(f"Krum needs n > f + 2. Got n={n}, f={f}.")
+    stacked = torch.stack(updates)
+    dists = torch.cdist(stacked, stacked) ** 2          # (n, n) squared distances
+    scores = []
+    for i in range(n):
+        others = torch.cat([dists[i, :i], dists[i, i + 1:]])
+        scores.append(torch.topk(others, k, largest=False).values.sum())
+    chosen = int(torch.argmin(torch.stack(scores)))
+    return stacked[chosen].clone(), {"krum_selected": chosen}
+
+
+def median(updates: list, weights: list, params: dict = None):
+    """Coordinate-wise median (Yin et al., 2018). Ignores sample counts."""
+    stacked = torch.stack(updates)
+    return stacked.median(dim=0).values, {}
+
+
+def trimmed_mean(updates: list, weights: list, params: dict = None):
+    """Coordinate-wise trimmed mean (Yin et al., 2018).
+
+    For each weight, drop the largest and smallest trim_ratio share of client
+    values, then take the mean of the rest. Ignores sample counts.
+    """
+    params = params or {}
+    n = len(updates)
+    b = int(params.get("trim_ratio", 0.1) * n)
+    if 2 * b >= n:
+        raise ValueError(f"trim_ratio too large for {n} clients.")
+    stacked = torch.stack(updates)
+    sorted_vals, _ = stacked.sort(dim=0)
+    kept = sorted_vals[b:n - b] if b > 0 else sorted_vals
+    return kept.mean(dim=0), {}
 
 
 AGGREGATORS = {
     "fedavg": fedavg,
-    # Week 5: krum, median, trimmed_mean go here.
+    "krum": krum,
+    "median": median,
+    "trimmed_mean": trimmed_mean,
 }
 
 
@@ -75,11 +126,16 @@ class Client:
 
 # ---------- Server ----------
 
-def run_round(global_model: nn.Module, clients: list, aggregator: str, round_idx: int) -> None:
-    """One round of federated training. Updates global_model in place."""
+def run_round(global_model: nn.Module, clients: list, aggregator: str, round_idx: int,
+              params: dict = None) -> dict:
+    """One round of federated training. Updates global_model in place.
+
+    Returns the aggregator's info dict.
+    """
     updates, weights = [], []
     for client in clients:
         updates.append(client.local_train(global_model, round_idx))
         weights.append(client.num_samples)
-    new_vec = AGGREGATORS[aggregator](updates, weights)
+    new_vec, info = AGGREGATORS[aggregator](updates, weights, params)
     set_vector(global_model, new_vec)
+    return info
