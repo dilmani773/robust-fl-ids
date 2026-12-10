@@ -49,3 +49,10 @@ def test_krum_picks_a_central_client():
     out, info = krum(ups, [1] * 5, {"krum_f": 1})
     assert info["krum_selected"] != 4
     assert out.abs().max() < 1.0
+
+
+def test_mean_ignores_sample_counts():
+    from flids.federated import mean_unweighted
+    a, b = torch.tensor([0.0]), torch.tensor([10.0])
+    out, _ = mean_unweighted([a, b], [1, 3])
+    assert torch.allclose(out, torch.tensor([5.0]))

@@ -7,7 +7,7 @@ Each round:
 1. The server sends the global model to every client.
 2. Each client trains on its own data for a few local epochs.
 3. Each client sends back its new model weights.
-4. The server combines them with an aggregation rule (FedAvg for now).
+4. The server combines them with an aggregation rule.
 """
 
 import copy
@@ -43,6 +43,16 @@ def fedavg(updates: list, weights: list, params: dict = None):
     w = w / w.sum()
     stacked = torch.stack(updates)          # shape: (num_clients, num_params)
     return (w[:, None] * stacked).sum(dim=0), {}
+
+
+def mean_unweighted(updates: list, weights: list, params: dict = None):
+    """Plain mean of client models. Every client counts the same.
+
+    A control for FedAvg: the same rule, but it ignores sample counts.
+    It shows whether median or trimmed mean help because they are robust,
+    or only because they give small clients the same weight as big ones.
+    """
+    return torch.stack(updates).mean(dim=0), {}
 
 
 def krum(updates: list, weights: list, params: dict = None):
@@ -93,6 +103,7 @@ def trimmed_mean(updates: list, weights: list, params: dict = None):
 
 AGGREGATORS = {
     "fedavg": fedavg,
+    "mean": mean_unweighted,
     "krum": krum,
     "median": median,
     "trimmed_mean": trimmed_mean,

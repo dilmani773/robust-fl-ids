@@ -77,7 +77,8 @@ def main():
     parser.add_argument("--partition", choices=["iid", "dirichlet"], default=None)
     parser.add_argument("--alpha", type=float, default=None, help="Dirichlet alpha")
     parser.add_argument("--aggregator", default="fedavg",
-                        choices=["fedavg", "krum", "median", "trimmed_mean"])
+                        choices=["fedavg", "mean", "krum", "median", "trimmed_mean"])
+    parser.add_argument("--rounds", type=int, default=None, help="Overrides rounds in the config")
     parser.add_argument("--tag", default="", help="Extra text for the result file name")
     args = parser.parse_args()
 
@@ -86,6 +87,8 @@ def main():
         cfg["federated"]["partition"] = args.partition
     if args.alpha is not None:
         cfg["federated"]["dirichlet_alpha"] = args.alpha
+    if args.rounds is not None:
+        cfg["federated"]["rounds"] = args.rounds
 
     proc = Path(cfg["data"]["processed_dir"])
     data = dict(np.load(proc / f"seed_{cfg['seed']}.npz"))
