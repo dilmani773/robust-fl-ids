@@ -76,8 +76,6 @@ tests/           unit tests
 
 ## Citation
 
-If you use 5G-NIDD, cite:
-
 > S. Samarakoon, Y. Siriwardhana, P. Porambage, M. Liyanage, S.-Y. Chang, J. Kim, J. Kim, M. Ylianttila. 5G-NIDD: A Comprehensive Network Intrusion Detection Dataset Generated over 5G Wireless Network. arXiv:2212.01298, 2022.
 
 ## Author
