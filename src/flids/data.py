@@ -35,9 +35,30 @@ def load_and_clean(cfg: dict) -> pd.DataFrame:
 
     df = df.dropna(subset=[label_col])
 
+    # Optional: merge classes that the features cannot tell apart.
+    label_map = dcfg.get("label_map") or {}
+    if label_map:
+        df[label_col] = df[label_col].replace(label_map)
+        print(f"Merged labels: {label_map}")
+
     before = len(df)
     df = df.drop_duplicates().reset_index(drop=True)
     print(f"Removed {before - len(df):,} duplicate rows. {len(df):,} rows left.")
+
+    # Rows with identical features but different labels cannot be learned.
+    feature_cols = [c for c in df.columns if c != label_col]
+    row_hash = pd.util.hash_pandas_object(df[feature_cols], index=False)
+    n_labels = df.groupby(row_hash)[label_col].transform("nunique")
+    conflict = (n_labels > 1).to_numpy()
+    print(f"Rows with the same features but different labels: {conflict.sum():,}")
+    if conflict.any():
+        print(df.loc[conflict, label_col].value_counts().to_string())
+    if dcfg.get("drop_conflicting", True) and conflict.any():
+        df = df.loc[~conflict].reset_index(drop=True)
+        print(f"Dropped conflicting rows. {len(df):,} rows left.")
+
+    print("Class counts after cleaning:")
+    print(df[label_col].value_counts().to_string())
     return df
 
 
@@ -66,6 +87,14 @@ def split_data(df: pd.DataFrame, cfg: dict, seed: int):
 
 
 # ---------- 3. Preprocess ----------
+
+def as_text(series: pd.Series) -> pd.Series:
+    """Turn a column into plain strings. Missing values become "MISSING".
+
+    In pandas 3, astype(str) keeps NaN as NaN, so we fill it first.
+    """
+    return series.astype(object).where(series.notna(), "MISSING").astype(str)
+
 
 @dataclass
 class Preprocessor:
@@ -101,11 +130,11 @@ class Preprocessor:
 
         # Categories seen in train. Unseen values at test time become all zeros.
         self.categories = {
-            c: sorted(train[c].astype(str).unique().tolist()) for c in self.categorical_cols
+            c: sorted(as_text(train[c]).unique().tolist()) for c in self.categorical_cols
         }
 
         # Class names in a fixed order.
-        self.classes = sorted(train[self.label_col].astype(str).unique().tolist())
+        self.classes = sorted(as_text(train[self.label_col]).unique().tolist())
         self.class_to_idx = {c: i for i, c in enumerate(self.classes)}
         return self
 
@@ -122,7 +151,7 @@ class Preprocessor:
 
         cat_parts = []
         for c in self.categorical_cols:
-            values = df[c].astype(str).to_numpy()
+            values = as_text(df[c]).to_numpy()
             onehot = np.zeros((len(df), len(self.categories[c])), dtype=np.float32)
             for j, cat in enumerate(self.categories[c]):
                 onehot[:, j] = values == cat
@@ -130,7 +159,7 @@ class Preprocessor:
 
         X = np.concatenate([num] + cat_parts, axis=1) if cat_parts else num
 
-        labels = df[self.label_col].astype(str)
+        labels = as_text(df[self.label_col])
         unknown = set(labels) - set(self.classes)
         if unknown:
             raise ValueError(f"Labels not seen in train: {unknown}")

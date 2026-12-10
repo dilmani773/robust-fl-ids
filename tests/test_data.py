@@ -80,3 +80,29 @@ def test_dirichlet_partition_covers_all_and_is_skewed():
     # With small alpha, most clients are dominated by one class.
     top_share = [np.bincount(y[p], minlength=5).max() / len(p) for p in parts]
     assert np.mean(top_share) > 0.5
+
+
+def test_missing_category_does_not_crash(toy_df, toy_cfg):
+    toy_df.loc[toy_df.index[:20], "Proto"] = np.nan
+    train, _, test = split_data(toy_df, toy_cfg, seed=0)
+    pre = Preprocessor("y", ["Proto"]).fit(train)
+    assert "MISSING" in pre.categories["Proto"]
+    X, _ = pre.transform(test)
+    assert np.isfinite(X).all()
+
+
+def test_label_map_and_conflicts(tmp_path):
+    from flids.data import load_and_clean
+    df = pd.DataFrame({
+        "a": [1, 1, 2, 3, 3, 4],
+        "y": ["SYNScan", "UDPScan", "Benign", "DoS", "Benign", "DoS"],
+    })
+    path = tmp_path / "toy.csv"
+    df.to_csv(path, index=False)
+    cfg = {"data": {"raw_csv": str(path), "label_col": "y", "drop_cols": [],
+                    "label_map": {"SYNScan": "PortScan", "UDPScan": "PortScan"},
+                    "drop_conflicting": True}}
+    out = load_and_clean(cfg)
+    # a=1 rows merge into one PortScan row. a=3 has two labels, so it is dropped.
+    assert sorted(out["a"].tolist()) == [1, 2, 4]
+    assert "PortScan" in set(out["y"])

@@ -1,32 +1,45 @@
-# Default settings. Copy this file to make a new experiment.
+# Default settings for 5G-NIDD (Combined.csv).
 
 seed: 42
 
 data:
-  raw_csv: data/raw/5G-NIDD/Combined.csv   # check the real file name in week 1
+  raw_csv: data/raw/5G-NIDD/combined/Combined.csv
   processed_dir: data/processed
-  label_col: "Attack Type"                  # multi class label
+  label_col: "Attack Type"
   benign_label: "Benign"
-  # Columns that leak the label or identify a host. Check in week 1.
   drop_cols:
-    - "Unnamed: 0"
+    # Label or label copies
     - "Label"
     - "Attack Tool"
-    - "SrcAddr"
-    - "DstAddr"
-    - "Sport"
-    - "Dport"
-    - "StartTime"
-    - "LastTime"
-    - "SrcId"
+    # Row index and capture position (leak time order)
+    - "Unnamed: 0"
     - "Seq"
+    - "Offset"
+    # Possible host fingerprints (shortcut risk). Test with an ablation later.
+    - "sTtl"
+    - "dTtl"
+    - "sHops"
+    - "dHops"
+    - "SrcTCPBase"
+    - "DstTCPBase"
+    - "sVid"
+    - "dVid"
   categorical_cols:
     - "Proto"
     - "State"
     - "Cause"
-  log_transform: true       # log1p on non negative numeric columns (flow features are heavy tailed)
+    - "sDSb"
+    - "dDSb"
+  # Scans look the same without port numbers, so merge them.
+  label_map:
+    SYNScan: PortScan
+    TCPConnectScan: PortScan
+    UDPScan: PortScan
+  drop_conflicting: true
+
+  log_transform: true
   test_size: 0.20
-  val_size: 0.10            # share of the full dataset
+  val_size: 0.10
 
 model:
   hidden_sizes: [128, 64]
@@ -40,6 +53,6 @@ train:
 
 federated:
   num_clients: 20
-  partition: dirichlet      # iid or dirichlet
+  partition: dirichlet
   dirichlet_alpha: 0.5
   min_samples_per_client: 50
