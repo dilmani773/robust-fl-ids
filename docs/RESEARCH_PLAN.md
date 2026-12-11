@@ -18,7 +18,11 @@ Another may see mostly port scans.
 So honest clients can look like outliers, and a robust aggregator may reject them.
 We measure this cost directly.
 
-**RQ3 (stretch goal, weeks 9 to 10).**
+**RQ3 (added Dec 2026, weeks 9 to 10).**
+Can a method keep rare attack classes under non-IID data and still resist poisoning?
+We test known label-skew methods (FedRS, FedLC) on their own, under attack, and combined with median aggregation (Section 8).
+
+**RQ4 (stretch goal).**
 When we add client-level differential privacy (DP-FedAvg style clipping and noise), how much accuracy do we lose, and does DP change robustness to poisoning?
 
 **Why this is finishable in 3 months.**
@@ -78,22 +82,58 @@ Do not run the full grid at once. Start with one row, check it, then grow.
 
 | Week | Dates (approx.) | Goal | Output |
 |---|---|---|---|
-| 1 | 1 to 7 Dec | Setup, read FedAvg paper, download 5G-NIDD, explore columns | Repo, EDA notebook, column list |
-| 2 | 8 to 14 Dec | Clean data, splits, centralised MLP baseline | Centralised macro F1 with 5 seeds |
-| 3 | 15 to 21 Dec | Own FL loop with FedAvg, IID and Dirichlet partitions | FedAvg curves, IID vs non-IID |
-| 4 | 22 to 28 Dec | Flower version of the same FedAvg. Check it matches. Read Krum and median/trimmed mean papers | Flower app, matching numbers |
-| 5 | 29 Dec to 4 Jan | Implement Krum, median, trimmed mean with unit tests | Clean runs for all 4 aggregators |
-| 6 | 5 to 11 Jan | Label flipping attack (untargeted and targeted) | First attack results |
-| 7 | 12 to 18 Jan | Model poisoning (sign flip, scaling). Read Fang et al. | Second attack results |
-| 8 | 19 to 25 Jan | Full grid run, 5 seeds, results tables and plots | Main results (RQ1, RQ2) |
-| 9 | 26 Jan to 1 Feb | Add DP: clipping plus Gaussian noise | Privacy vs accuracy curve |
-| 10 | 2 to 8 Feb | DP combined with robust aggregation | RQ3 results |
-| 11 | 9 to 15 Feb | Base station split experiment, ablations, clean up code | Final figures |
-| 12 | 16 Feb to early Mar | Write README and 4 page workshop draft | Paper draft, tagged release |
+| 1 | 1 to 7 Dec | Setup, read FedAvg paper, download 5G-NIDD, explore columns | Done |
+| 2 | 8 to 14 Dec | Clean data, splits, centralised baseline, FedAvg (IID, alpha 0.5, alpha 0.1), Krum, median, trimmed mean, unweighted mean control, attack code | Done ahead of plan |
+| 3 | 15 to 21 Dec | First attack scan: alpha 0.5, 20% malicious, 4 attacks x 5 aggregators, 2 seeds | First attack results |
+| 4 | 22 to 28 Dec | Flower version of the same FedAvg. Check it matches | Flower app, matching numbers |
+| 5 to 6 | 29 Dec to 11 Jan | Attacks at alpha 0.1 and IID, 10% and 30% malicious, 5 seeds for the main settings | Main results (RQ1, RQ2) |
+| 7 to 8 | 12 to 25 Jan | FedRS and FedLC: implement, tune on validation, run without attack | RQ3 baselines |
+| 9 to 10 | 26 Jan to 8 Feb | FedRS/FedLC under attack, and combined with median | RQ3 results |
+| 11 | 9 to 15 Feb | TTL ablation, base station split, clean up code. DP only if time allows | Final figures |
+| 12 to 13 | 16 Feb to early Mar | Write workshop paper (SECURENET style), README, tagged release | Paper draft |
 
-Buffer: weeks 11 and 12 can absorb one week of delay. If time is short, drop RQ3 first. RQ1 and RQ2 alone make a complete project.
+Buffer: week 11 can absorb one week of delay. If time is short, drop DP (RQ4) first, then the base station split. RQ1 to RQ3 make a complete paper.
 
-## 6. Papers to read first (in this order)
+## 6. Results so far (alpha 0.1 unless stated, 5 seeds)
+
+| Setting | Rounds | Macro F1 | False alarms |
+|---|---|---|---|
+| Centralised | n/a | 0.970 +/- 0.003 | 0.1% |
+| FedAvg, IID | 50 | 0.961 +/- 0.002 | 0.3% |
+| FedAvg, alpha 0.5 | 50 | 0.956 +/- 0.011 | 0.3% |
+| FedAvg, alpha 0.1 | 100 | 0.780 +/- 0.158 | 4.6% |
+| Unweighted mean, alpha 0.1 | 100 | 0.882 +/- 0.116 | 2.3% |
+| Median, alpha 0.1 | 100 | 0.899 +/- 0.064 | 3.0% |
+| Trimmed mean, alpha 0.1 | 100 | 0.849 +/- 0.111 | 1.9% |
+| Krum, alpha 0.1 | 100 | 0.542 +/- 0.106 | 21.2% |
+
+What we learned:
+* Strong non-IID data (alpha 0.1) is what hurts FedAvg. Alpha 0.5 is almost as good as IID.
+* Most of the gain of median over FedAvg comes from equal client weighting (the unweighted mean control), not from robustness.
+* Krum fails under non-IID data even with no attack.
+* PortScan (354 rows) stays hard for every method.
+* At 100 rounds the best round was 84 to 97, so models were still improving. A 200-round check (2 seeds) tests whether the ranking holds.
+
+## 7. Methods for rare classes (RQ3)
+
+Both methods change only the local loss. Neither paper considers poisoning attacks, which is our new angle.
+
+**FedRS** (Li and Zhan, KDD 2021). Restricted softmax: during local training, the scores of classes a client does not have are multiplied by a factor between 0 and 1. A factor of 1 is plain FedAvg.
+* Values in the paper: 0.0, 0.1, 0.5, 0.9, 1.0. They found 0.5 near best in most settings, sometimes 0.9.
+* Their gains were largest when only 10% of clients join each round. With all clients every round (our setup), the gain was small. Expect a small effect.
+* Our plan: test 0.1, 0.5, 0.9.
+* Section 4.4 of the paper also describes class-wise ("fine-grained") aggregation of the output layer. This is not new, so we do not claim it.
+
+**FedLC** (Zhang et al., ICML 2022). Logit calibration: adds a margin to each class score in the local loss, larger for classes with fewer local samples. Margin uses tau times n to the power of -1/4, where n is the local count of that class.
+* The paper does not report the tau it used. We tune tau on the validation set: 0.1, 0.5, 1.0, 2.0.
+* A class with n = 0 gives an infinite margin. We use n = max(n, 1) and state this in the paper.
+* Their setup is close to ours: 20 clients, Dirichlet split with 0.05 to 0.5, 5 seeds. Their Dirichlet parameter is called beta; ours is alpha.
+
+**Naming note.** In our paper, alpha means the Dirichlet parameter. Use a different symbol for the FedRS factor.
+
+**Open question for RQ3.** Class-wise methods give rare classes more say. If one of the few clients with a rare class is malicious, does it now control that class? We test targeted attacks on rare classes.
+
+## 8. Papers to read first (in this order)
 
 1. McMahan et al., 2017. *Communication-Efficient Learning of Deep Networks from Decentralized Data.* AISTATS. (FedAvg)
 2. Blanchard et al., 2017. *Machine Learning with Adversaries: Byzantine Tolerant Gradient Descent.* NeurIPS. (Krum)
@@ -102,11 +142,13 @@ Buffer: weeks 11 and 12 can absorb one week of delay. If time is short, drop RQ3
 5. Tolpegin et al., 2020. *Data Poisoning Attacks Against Federated Learning Systems.* ESORICS. (Label flipping in FL)
 
 Read later:
+* Li and Zhan, 2021. *FedRS: Federated Learning with Restricted Softmax for Label Distribution Non-IID Data.* KDD. https://doi.org/10.1145/3447548.3467254
+* Zhang et al., 2022. *Federated Learning with Label Distribution Skew via Logits Calibration.* ICML. https://arxiv.org/abs/2209.00189
 * McMahan et al., 2018. *Learning Differentially Private Recurrent Language Models.* ICLR. (DP-FedAvg, for RQ3)
 * Samarakoon et al., 2022 / Siriwardhana et al., 2025. 5G-NIDD papers. (Dataset)
 * Recent NetsLab papers on federated learning for 5G/6G security, to see how your work fits their direction.
 
-## 7. Threats to validity (write these in the paper)
+## 9. Threats to validity (write these in the paper)
 
 * Simulation, not a real 5G deployment.
 * One main dataset.
