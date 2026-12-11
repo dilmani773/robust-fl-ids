@@ -35,6 +35,11 @@ def main():
             "accuracy_mean": acc.mean(),
             "false_alarm_mean": far.mean(),
         }
+        atk = r.get("attack", {"type": "none"})
+        row["attack"] = atk["type"]
+        if atk["type"] == "targeted_flip":
+            t = atk["target"]
+            row[f"target_as_benign"] = np.mean([x["test"]["per_class_as_benign"][t] for x in runs])
         if "best_round" in runs[0]:
             row["best_round_mean"] = np.mean([x["best_round"] for x in runs])
         # Mean recall for each class across seeds.

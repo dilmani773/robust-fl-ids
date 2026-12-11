@@ -15,6 +15,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from flids.attacks import ATTACKS, DATA_ATTACKS, choose_malicious, poison_labels  # noqa: E402
 from flids.data import describe_partition, partition  # noqa: E402
 from flids.federated import Client, get_vector, run_round, set_vector  # noqa: E402
 from flids.model import build_model  # noqa: E402
@@ -22,7 +23,7 @@ from flids.train import compute_metrics, predict  # noqa: E402
 from flids.utils import load_config, save_json, set_seed  # noqa: E402
 
 
-def run_one(cfg: dict, data: dict, meta: dict, run_seed: int, aggregator: str) -> dict:
+def run_one(cfg: dict, data: dict, meta: dict, run_seed: int, aggregator: str, atk: dict) -> dict:
     classes = meta["classes"]
     benign_idx = classes.index(meta["benign_label"])
     f = cfg["federated"]
@@ -33,10 +34,21 @@ def run_one(cfg: dict, data: dict, meta: dict, run_seed: int, aggregator: str) -
     parts = partition(data["y_train"], cfg, seed=run_seed)
     table = describe_partition(parts, data["y_train"], classes)
     print(table.to_string())
-    clients = [
-        Client(k, data["X_train"][idx], data["y_train"][idx], cfg, run_seed)
-        for k, idx in enumerate(parts)
-    ]
+    # Pick malicious clients. They change their own labels or their updates.
+    bad = choose_malicious(len(parts), atk["fraction"], run_seed) if atk["type"] != "none" else []
+    target_idx = classes.index(atk["target"])
+    clients = []
+    for k, idx in enumerate(parts):
+        y_k = data["y_train"][idx]
+        if k in bad and atk["type"] in DATA_ATTACKS:
+            y_k = poison_labels(y_k, atk["type"], len(classes), target_idx, benign_idx, seed=run_seed * 100 + k)
+        clients.append(Client(k, data["X_train"][idx], y_k, cfg, run_seed,
+                              malicious=k in bad, attack=atk["type"], scale=atk["scale"]))
+    if bad:
+        print(f"Malicious clients: {bad} | attack: {atk['type']}")
+        if atk["type"] == "targeted_flip":
+            held = int(sum((data["y_train"][parts[k]] == target_idx).sum() for k in bad))
+            print(f"Malicious clients hold {held} {atk['target']} flows to flip")
 
     model = build_model(meta["num_features"], len(classes), cfg)
 
@@ -67,6 +79,7 @@ def run_one(cfg: dict, data: dict, meta: dict, run_seed: int, aggregator: str) -
         "client_sizes": table["total"].tolist(),
         # How many rounds Krum chose each client. Empty for other rules.
         "krum_selected_counts": krum_counts.tolist() if aggregator == "krum" else [],
+        "malicious_clients": bad,
     }
 
 
@@ -79,6 +92,10 @@ def main():
     parser.add_argument("--aggregator", default="fedavg",
                         choices=["fedavg", "mean", "krum", "median", "trimmed_mean"])
     parser.add_argument("--rounds", type=int, default=None, help="Overrides rounds in the config")
+    parser.add_argument("--attack", default="none", choices=ATTACKS)
+    parser.add_argument("--mal-frac", type=float, default=0.2, help="Share of malicious clients")
+    parser.add_argument("--target", default="UDPFlood", help="Class to hide, for targeted_flip")
+    parser.add_argument("--scale", type=float, default=10.0, help="Boost factor, for the scale attack")
     parser.add_argument("--tag", default="", help="Extra text for the result file name")
     args = parser.parse_args()
 
@@ -99,19 +116,23 @@ def main():
     name = f"{args.aggregator}_{f['partition']}"
     if f["partition"] == "dirichlet":
         name += f"_a{f['dirichlet_alpha']}"
+    atk = {"type": args.attack, "fraction": args.mal_frac, "target": args.target, "scale": args.scale}
+    if args.attack != "none":
+        name += f"_{args.attack}{int(round(args.mal_frac * 100))}"
     if args.tag:
         name += f"_{args.tag}"
 
     results = []
     for s in args.seeds:
         print(f"\n=== {name} | seed {s} ===")
-        results.append(run_one(cfg, data, meta, s, args.aggregator))
+        results.append(run_one(cfg, data, meta, s, args.aggregator, atk))
 
     f1s = np.array([r["test"]["macro_f1"] for r in results])
     summary = {
         "name": name,
         "test_macro_f1_mean": float(f1s.mean()),
         "test_macro_f1_std": float(f1s.std(ddof=1)) if len(f1s) > 1 else 0.0,
+        "attack": atk,
         "runs": results,
         "config": cfg,
     }

@@ -55,6 +55,13 @@ def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray, classes: list, benig
     # Share of attacks that slip through as benign. Main metric for targeted label flipping.
     attack_as_benign = float((~pred_attack[is_attack]).mean()) if is_attack.any() else float("nan")
 
+    # For each class: share of its test flows that the model called benign.
+    # For a targeted flip on class X, this is the main attack metric.
+    as_benign = {}
+    for k, c in enumerate(classes):
+        m = y_true == k
+        as_benign[c] = float((y_pred[m] == benign_idx).mean()) if m.any() else float("nan")
+
     return {
         "accuracy": float(accuracy_score(y_true, y_pred)),
         "macro_f1": float(f1_score(y_true, y_pred, average="macro", zero_division=0)),
@@ -62,4 +69,5 @@ def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray, classes: list, benig
         "false_alarm_rate": false_alarm_rate,
         "attack_as_benign_rate": attack_as_benign,
         "per_class_recall": {c: float(r) for c, r in zip(classes, per_class)},
+        "per_class_as_benign": as_benign,
     }

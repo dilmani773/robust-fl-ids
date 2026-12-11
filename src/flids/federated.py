@@ -17,6 +17,7 @@ import torch
 from torch import nn
 from torch.nn.utils import parameters_to_vector, vector_to_parameters
 
+from flids.attacks import MODEL_ATTACKS, poison_update
 from flids.train import make_loader, train_epochs
 
 
@@ -113,12 +114,16 @@ AGGREGATORS = {
 # ---------- Client ----------
 
 class Client:
-    def __init__(self, cid: int, X: np.ndarray, y: np.ndarray, cfg: dict, seed: int):
+    def __init__(self, cid: int, X: np.ndarray, y: np.ndarray, cfg: dict, seed: int,
+                 malicious: bool = False, attack: str = "none", scale: float = 10.0):
         self.cid = cid
         self.X = X
-        self.y = y
+        self.y = y              # already poisoned for data attacks (see run_federated.py)
         self.cfg = cfg
         self.seed = seed
+        self.malicious = malicious
+        self.attack = attack
+        self.scale = scale
 
     @property
     def num_samples(self) -> int:
@@ -132,7 +137,10 @@ class Client:
         loader_seed = self.seed * 100_000 + round_idx * 1_000 + self.cid
         loader = make_loader(self.X, self.y, f["batch_size"], shuffle=True, seed=loader_seed)
         train_epochs(model, loader, epochs=f["local_epochs"], lr=f["lr"])
-        return get_vector(model)
+        local_vec = get_vector(model)
+        if self.malicious and self.attack in MODEL_ATTACKS:
+            local_vec = poison_update(local_vec, get_vector(global_model), self.attack, self.scale)
+        return local_vec
 
 
 # ---------- Server ----------
