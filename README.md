@@ -47,6 +47,9 @@ No attacks yet. Test macro F1, mean and standard deviation over 5 seeds. 20 clie
 | Median, alpha 0.1 | 100 | 0.899 +/- 0.064 | 3.0% |
 | Trimmed mean, alpha 0.1 | 100 | 0.849 +/- 0.111 | 1.9% |
 | Krum, alpha 0.1 | 100 | 0.542 +/- 0.106 | 21.2% |
+| FedAvg, alpha 0.1 (2 seeds) | 200 | 0.727 +/- 0.173 | 1.0% |
+| Unweighted mean, alpha 0.1 (2 seeds) | 200 | 0.903 +/- 0.075 | 0.8% |
+| Median, alpha 0.1 (2 seeds) | 200 | 0.899 +/- 0.074 | 1.6% |
 
 What this shows so far:
 * Mild non-IID data (alpha 0.5) costs almost nothing. Strong non-IID data (alpha 0.1) hurts FedAvg a lot.
@@ -54,7 +57,7 @@ What this shows so far:
 * Krum fails on strongly non-IID data even with no attack. This agrees with Karimireddy et al. (ICLR 2022).
 * PortScan, the rarest class, stays hard for every method.
 
-A 200-round check is running to see if this ranking holds once training has converged.
+The 200-round check (2 seeds) gives the same ranking. FedAvg does not catch up with more rounds, so its problem is weighting, not too few rounds.
 
 ## Setup (Windows)
 
