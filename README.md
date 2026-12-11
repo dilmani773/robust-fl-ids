@@ -18,8 +18,9 @@ See [docs/RESEARCH_PLAN.md](docs/RESEARCH_PLAN.md) for the research questions, w
 - [x] Own FL simulation with FedAvg, IID and Dirichlet client splits
 - [x] Robust aggregators: Krum, median, trimmed mean
 - [ ] Flower version of the same setup
-- [ ] Attacks: label flipping, model poisoning
-- [ ] Full results over all settings
+- [x] Attack code: label flipping, targeted flipping, sign flipping, scaling
+- [ ] Attack experiments over all aggregators
+- [ ] Rare class methods (FedRS, FedLC) under attack
 - [ ] Differential privacy
 
 ## Data cleaning findings
@@ -34,7 +35,26 @@ After cleaning: 311,326 rows, 7 classes. Full details in [docs/DATA_NOTES.md](do
 
 ## Early results
 
-Results will be added here once the 50-round runs over 5 seeds are complete.
+No attacks yet. Test macro F1, mean and standard deviation over 5 seeds. 20 clients, all join every round.
+
+| Setting | Rounds | Macro F1 | False alarms |
+|---|---|---|---|
+| Centralised | n/a | 0.970 +/- 0.003 | 0.1% |
+| FedAvg, IID | 50 | 0.961 +/- 0.002 | 0.3% |
+| FedAvg, Dirichlet alpha 0.5 | 50 | 0.956 +/- 0.011 | 0.3% |
+| FedAvg, alpha 0.1 | 100 | 0.780 +/- 0.158 | 4.6% |
+| Unweighted mean, alpha 0.1 | 100 | 0.882 +/- 0.116 | 2.3% |
+| Median, alpha 0.1 | 100 | 0.899 +/- 0.064 | 3.0% |
+| Trimmed mean, alpha 0.1 | 100 | 0.849 +/- 0.111 | 1.9% |
+| Krum, alpha 0.1 | 100 | 0.542 +/- 0.106 | 21.2% |
+
+What this shows so far:
+* Mild non-IID data (alpha 0.5) costs almost nothing. Strong non-IID data (alpha 0.1) hurts FedAvg a lot.
+* Most of median's gain over FedAvg comes from giving every client equal weight, not from robustness. The unweighted mean control shows this.
+* Krum fails on strongly non-IID data even with no attack. This agrees with Karimireddy et al. (ICLR 2022).
+* PortScan, the rarest class, stays hard for every method.
+
+A 200-round check is running to see if this ranking holds once training has converged.
 
 ## Setup (Windows)
 

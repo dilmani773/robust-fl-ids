@@ -144,9 +144,18 @@ Both methods change only the local loss. Neither paper considers poisoning attac
 Read later:
 * Li and Zhan, 2021. *FedRS: Federated Learning with Restricted Softmax for Label Distribution Non-IID Data.* KDD. https://doi.org/10.1145/3447548.3467254
 * Zhang et al., 2022. *Federated Learning with Label Distribution Skew via Logits Calibration.* ICML. https://arxiv.org/abs/2209.00189
-* McMahan et al., 2018. *Learning Differentially Private Recurrent Language Models.* ICLR. (DP-FedAvg, for RQ3)
+* Karimireddy, He and Jaggi, 2022. *Byzantine-Robust Learning on Heterogeneous Datasets via Bucketing.* ICLR. https://arxiv.org/abs/2006.09365 (Read next. Shows that robust aggregators fail on non-IID data even with no attack, and fixes this by averaging random groups of clients before the robust rule. This is the closest prior work to our Krum and median results.)
+* McMahan et al., 2018. *Learning Differentially Private Recurrent Language Models.* ICLR. (DP-FedAvg, for RQ4)
 * Samarakoon et al., 2022 / Siriwardhana et al., 2025. 5G-NIDD papers. (Dataset)
 * Recent NetsLab papers on federated learning for 5G/6G security, to see how your work fits their direction.
+
+**How our work differs from the bucketing paper.** They already show that robust rules break under non-IID data. We must cite them and not claim this as new. Our new points are:
+* Real 5G intrusion data with very rare attack classes, not image benchmarks.
+* The unweighted mean control. It shows how much of median's gain comes only from equal client weighting.
+* Per class results, so we see which attack types a rule loses (for example PortScan).
+* Later: rare class methods (FedRS, FedLC) under attack (RQ3).
+
+Possible extra experiment: add bucketing as one more aggregator (bucket size 2), since it is only a few lines of code.
 
 ## 9. Threats to validity (write these in the paper)
 
